@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
-import { addContentHooks, raisedDeck } from "../content/Hooks";
+import { ClientPluginManager } from "../game/plugins/ClientPluginManager";
+import { CLIENT_TOKEN, PluginInjector } from "@runelite/client/plugins/PluginInjector";
+import { ConfigManager } from "@runelite/client/config/ConfigManager";
+import { SummoningPlugin } from "../game/plugins/summoning/SummoningPlugin";
+import { isRaised, raisedDeck } from "../content/Hooks";
 import { Camera } from "../game/Camera";
 import { CommandView } from "../game/plugins/summoning/CommandView";
 import { setClient } from "../game/plugins/summoning/game";
 import { allFlights, drop, flightOf, forgetMounts, isFlying, isMount, isRiding, setMounts, spring, updateFlights } from "../game/plugins/summoning/Flight";
-import { changeShot } from "../game/plugins/summoning/shots";
+
+const clientPlugins = new ClientPluginManager();
+const client = { clientPlugins, isLoggedIn: () => false };
+(globalThis as any).__osrsClient = client;
+const injector = new PluginInjector(new ConfigManager(undefined)).provide(CLIENT_TOKEN, client);
+const plugin = injector.runWith(() => new SummoningPlugin());
+clientPlugins.replace([plugin]);
 
 // Two dragons that fire the same projectile, one of them with three heads, and an eagle that drops it.
 const FLAME = 393, DRAGON = 100, KING = 200, EAGLE = 300, CONFIG = 60000;
@@ -26,15 +36,15 @@ assert.deepEqual([isMount(CONFIG), isMount(CONFIG + 1), isFlying(KING + 1), isFl
         // The models aren't there yet: the shot leaves from about where a mouth is.
         actors: undefined,
     };
-    const shot = (serverId: number | undefined, height = 80) => changeShot({ renderer: host }, { projectileId: FLAME, slope: 16, startPos: 3, sourceHeight: height, source: { tileX: 0, tileY: 0, actor: serverId === undefined ? undefined : { kind: "npc", serverId } } });
-    for (const npc of [0, 1]) assert.equal(shot(npc).start().straight, true);
+    const shot = (serverId: number | undefined, height = 80) => clientPlugins.changeProjectile({ renderer: host } as any, { projectileId: FLAME, slope: 16, startPos: 3, sourceHeight: height, source: { tileX: 0, tileY: 0, actor: serverId === undefined ? undefined : { kind: "npc", serverId } } } as any);
+    for (const npc of [0, 1]) assert.equal(shot(npc).start!()!.straight, true);
     assert.equal(shot(2).slope, 0, "the same projectile falls when the eagle has it");
     const plain = shot(3);
     assert.equal(plain.start, undefined, "somebody else with the same projectile");
     assert.equal(shot(undefined).start, undefined, "nobody is guessed from the tile");
     const late = shot(0);
     alive.delete(0);
-    assert.equal(late.start(), undefined, "it is gone before its shot leaves");
+    assert.equal(late.start!(), undefined, "it is gone before its shot leaves");
 }
 
 // It rises and sinks without bouncing, and what falls stops at the ground.
@@ -117,11 +127,17 @@ for (const pitch of [650, -100, 200]) {
 
 // Another world has none of this, also when the hooks are still there.
 {
-    const release = addContentHooks({ decks: { owns: isMount, update: () => {}, at: flightOf, all: allFlights } });
+    assert.equal(isRaised(CONFIG), true);
+    assert.deepEqual(clientPlugins.screenButtons(), [plugin.screenButton]);
+    clientPlugins.replace([]);
+    assert.equal(isRaised(CONFIG), false);
+    assert.deepEqual(clientPlugins.screenButtons(), []);
+    clientPlugins.replace([plugin]);
+    assert.equal(isRaised(CONFIG), true);
     forgetMounts();
     assert.deepEqual([isMount(CONFIG), isFlying(KING + 1), isRiding(5), raisedDeck(1), [...allFlights()].length], [false, false, false, undefined, 0]);
     assert.equal(isMount(-1), false);
-    release();
+    clientPlugins.replace([]);
 }
 
 console.log("summoning flight: ok");

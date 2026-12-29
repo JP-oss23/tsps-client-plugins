@@ -22,7 +22,7 @@ The world lets nobody fly or look into the orb before this plugin says that it i
 
 `messages.ts` has everything that the world and this plugin say to each other, over the plugin message channel `summoning`. The world decides who flies, who is out and whether an order is allowed; this plugin only draws it and sends what the player asks for. No other service is used.
 
-It takes part in the client through `client/content/Hooks.ts`, and gives all of it back when it stops or the player leaves the world. It needs a client with that file.
+It implements the engine hooks directly on the RuneLite plugin. It requires a client with the new actor, camera, projectile and view hooks in `ClientPluginManager`.
 
 ## What to try
 

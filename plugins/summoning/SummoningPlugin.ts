@@ -2,9 +2,7 @@ import { GameState } from "@runelite/api/GameState";
 import type { GameStateChanged, PluginMessage } from "@runelite/api/events";
 import { Plugin, type PluginDescriptor } from "@runelite/client/plugins/Plugin";
 import { CLIENT_TOKEN, inject } from "@runelite/client/plugins/PluginInjector";
-import { buttons } from "../../../content/Buttons";
-import { hints } from "../../../content/Hints";
-import { addContentHooks } from "../../../content/Hooks";
+import type { ActorRef, CameraFollow, SceneHost } from "../../../content/Hooks";
 import type { OsrsClient } from "../../OsrsClient";
 import { CommandView } from "./CommandView";
 import { allFlights, flightOf, forgetMounts, isClimb, isFlying, isMount, isRiding, isTumble, rider, setMounts, updateFlights } from "./Flight";
@@ -32,31 +30,30 @@ export class SummoningPlugin extends Plugin {
 
     private readonly client = inject<OsrsClient>(CLIENT_TOKEN);
     private readonly view = new CommandView();
-    private release: (() => void)[] = [];
 
     readonly widgetOverlay = this.view.widgetOverlay;
+    readonly screenButton = this.view.button;
+    readonly widgetHint = this.view.hint;
+    readonly remoteView = this.view.view;
+    readonly raisedDecks = { owns: isMount, update: updateFlights, at: flightOf, all: allFlights, arrow: ARROW, clicksPastObjects: true };
+    readonly seatedPoses = { is: isRiding, whole: (action: number) => isClimb(action) || isTumble(action) || action === DIES };
+    readonly changeProjectile = changeShot;
+
+    actorTransform(host: SceneHost, { kind, index }: ActorRef) {
+        return kind === "player" ? rider(host, index) : undefined;
+    }
+
+    readonly cameraFollowTarget: CameraFollow = (host, player, deck) =>
+        this.view.camera(host) ?? followFlight(host, player, deck);
 
     async startUp(): Promise<void> {
         setClient(this.client);
-        this.release = [
-            addContentHooks({
-                decks: { owns: isMount, update: updateFlights, at: flightOf, all: allFlights, arrow: ARROW, clicksPastObjects: true },
-                transform: (host, { kind, index }) => (kind === "player" ? rider(host, index) : undefined),
-                seated: { is: isRiding, whole: (action) => isClimb(action) || isTumble(action) || action === DIES },
-                shot: changeShot,
-                camera: (host, player, deck) => this.view.camera(host) ?? followFlight(host, player, deck),
-                view: this.view.view,
-            }),
-            buttons.add(this.view.button),
-            hints.add(this.view.hint),
-        ];
         if (this.client.isLoggedIn()) this.ready();
     }
 
     async shutDown(): Promise<void> {
         tell({ type: "gone" });
         this.forget();
-        for (const release of this.release.splice(0)) release();
         setClient(undefined);
     }
 
