@@ -1831,6 +1831,33 @@
       ],
       "hasConfig": true,
       "icon": true
+    },
+    {
+      "id": "summoning",
+      "name": "Summoning",
+      "author": "JP-oss23",
+      "version": "1.0.0",
+      "description": "Rides on flying familiars and the view of the Orb of command, on worlds with Summoning.",
+      "directory": "summoning",
+      "configKey": "summoningplugin",
+      "entry": "SummoningPlugin",
+      "keywords": [
+        "summoning",
+        "familiar",
+        "mount",
+        "dragon",
+        "flying",
+        "companies",
+        "orb"
+      ],
+      "tags": [
+        "Skills",
+        "Combat",
+        "Camera",
+        "Controls"
+      ],
+      "hasConfig": false,
+      "icon": false
     }
   ]
 }
