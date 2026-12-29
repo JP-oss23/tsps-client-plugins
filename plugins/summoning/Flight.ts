@@ -70,29 +70,31 @@ export function asideOf(players: any, player: number): number {
 const CLIMB_FRAME = 3;
 export const BESIDE = 256;
 
-/** Who climbs off, and the middle of their mount. */
+/** Who climbs off, by their number of the server, and the middle of their mount. The client gives the place of somebody who is gone to the next one. */
 const leaving = new Map<number, { x: number; z: number }>();
 
 /** Who climbed off stands on the ground now and looks at the mount, as at the end of the climb: they don't have to turn to it any more. */
 function stepOff(host: any): void {
     // Without a mount in the air and nobody who just got off, there is nobody to look for.
     if (!flights.size && !leaving.size) return;
-    const players = host.osrsClient.playerEcs;
+    const players = host.osrsClient.playerEcs, gone = new Set(leaving.keys());
     for (const serverId of players.getAllServerIds()) {
+        gone.delete(serverId);
         const player = players.getIndexForServerId(serverId);
         if (player === undefined) continue;
         const flight = flights.get(players.getWorldViewId(player));
-        const from = leaving.get(player);
+        const from = leaving.get(serverId);
         if (flight) {
-            if (asideOf(players, player) > BESIDE / 2) leaving.set(player, { x: flight.x, z: flight.z });
-            else leaving.delete(player);
+            if (asideOf(players, player) > BESIDE / 2) leaving.set(serverId, { x: flight.x, z: flight.z });
+            else leaving.delete(serverId);
         } else if (from) {
-            leaving.delete(player);
+            leaving.delete(serverId);
             const dx = from.x - players.getX(player) / 128;
             const dz = from.z - players.getY(player) / 128;
             if (Math.hypot(dx, dz) < 4) players.setRotationImmediate(player, Math.round(Math.atan2(-dx, -dz) * 1024 / Math.PI) & 2047);
         }
     }
+    for (const serverId of gone) leaving.delete(serverId);
 }
 
 /** Who sat down, or gets up, goes along with the movements of the mount in this time: a climb is made for a mount that stands still. */

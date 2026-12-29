@@ -71,6 +71,35 @@ assert.deepEqual([isMount(CONFIG), isMount(CONFIG + 1), isFlying(KING + 1), isFl
     assert.deepEqual(looked, { players: 0, npcs: 0 }, "it is gone");
 }
 
+// Somebody who goes out of sight while they climb off is forgotten, and whoever gets their place in the client isn't turned. Who does get off is.
+for (const next of ["nobody", "another", "same"] as const) {
+    setMounts({ type: "mounts", config: CONFIG, mounts, poses: {}, climbs: { 8: [256, 256] }, tumble: 9 });
+    const turned: number[] = [], overlay = { configId: CONFIG, regionX: 100, regionY: 100 };
+    let ids = [41], view = 1, looked = 0;
+    const host: any = {
+        worldEntityOverlays: new Map([[1, overlay]]), mapManager: { getMapForWorldTile: () => undefined }, sampleHeightAtExactPlane: () => 0,
+        osrsClient: {
+            worldViewManager: { getWorldEntity: () => ({ hasPosition: true, position: { x: 6400, z: 6400 } }) },
+            playerEcs: {
+                getAllServerIds: () => { looked++; return ids; }, getIndexForServerId: () => 0, getWorldViewId: () => view, getX: () => 6500, getY: () => 6400,
+                getAnimActionSeqId: () => 8, getAnimSeqFrame: () => 0, getAnimSeqFrameCycle: () => 0, setRotationImmediate: () => turned.push(ids[0]),
+            },
+            npcEcs: { forEachActive: () => {} },
+        },
+    };
+    // The first time it finds the mount, the second time who climbs off it.
+    updateFlights(host);
+    updateFlights(host);
+    host.worldEntityOverlays.clear();
+    view = -1;
+    ids = { nobody: [], another: [42], same: [41] }[next];
+    updateFlights(host);
+    updateFlights(host);
+    looked = 0;
+    for (let i = 0; i < 60; i++) updateFlights(host);
+    assert.deepEqual([turned, looked], [next === "same" ? [41] : [], 0], next);
+}
+
 // The view from above gives the camera back as it was, also when it was further up or down than the game itself lets it.
 for (const pitch of [650, -100, 200]) {
     const camera = new Camera(0, 0, 0, 200, 0), view = new CommandView(), input: any = { isKeyDown: () => false };
