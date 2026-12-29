@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { addContentHooks, raisedDeck } from "../content/Hooks";
-import { allFlights, drop, flightOf, forgetMounts, isFlying, isMount, isRiding, setMounts, spring } from "../game/plugins/summoning/Flight";
+import { Camera } from "../game/Camera";
+import { CommandView } from "../game/plugins/summoning/CommandView";
+import { setClient } from "../game/plugins/summoning/game";
+import { allFlights, drop, flightOf, forgetMounts, isFlying, isMount, isRiding, setMounts, spring, updateFlights } from "../game/plugins/summoning/Flight";
 import { changeShot } from "../game/plugins/summoning/shots";
 
 // Two dragons that fire the same projectile, one of them with three heads, and an eagle that drops it.
@@ -40,6 +43,47 @@ assert.deepEqual([isMount(CONFIG), isMount(CONFIG + 1), isFlying(KING + 1), isFl
     for (let i = 0; i < 300; i++) { [at, speed] = spring(at, speed, 4, 1 / 60); assert.ok(at <= 4.0001); }
     assert.ok(Math.abs(at - 4) < 0.01);
     assert.deepEqual(drop(0.01, -3, 0, 1 / 60), [0, 0]);
+}
+
+// The players and NPCs are only looked through when something flies, and then once for each picture, however many decks there are.
+{
+    const looked = { players: 0, npcs: 0 }, overlay = { configId: CONFIG, regionX: 100, regionY: 100 };
+    const host: any = {
+        worldEntityOverlays: new Map(), mapManager: { getMapForWorldTile: () => undefined, getMap: () => undefined }, sampleHeightAtExactPlane: () => 0,
+        osrsClient: {
+            worldViewManager: { getWorldEntity: () => ({ hasPosition: true, position: { x: 6400, z: 6400 } }) },
+            playerEcs: { getAllServerIds: () => { looked.players++; return []; } },
+            npcEcs: { forEachActive: (each: (npc: number) => void) => { looked.npcs++; [0, 1].forEach(each); }, getWorldViewId: (npc: number) => npc + 1, getNpcTypeId: (npc: number) => [DRAGON + 1, KING + 2][npc] },
+        },
+    };
+    updateFlights(host);
+    assert.deepEqual(looked, { players: 0, npcs: 0 }, "nothing flies");
+    for (const entity of [1, 2]) host.worldEntityOverlays.set(entity, overlay);
+    updateFlights(host);
+    assert.equal(looked.npcs, 1);
+    assert.ok(flightOf(1)!.over > 3 && flightOf(2)!.over < 0.01, "one flies and one lands, each on its own deck");
+    updateFlights(host);
+    assert.deepEqual(looked, { players: 1, npcs: 2 });
+    host.worldEntityOverlays.clear();
+    updateFlights(host);
+    looked.players = looked.npcs = 0;
+    updateFlights(host);
+    assert.deepEqual(looked, { players: 0, npcs: 0 }, "it is gone");
+}
+
+// The view from above gives the camera back as it was, also when it was further up or down than the game itself lets it.
+for (const pitch of [650, -100, 200]) {
+    const camera = new Camera(0, 0, 0, 200, 0), view = new CommandView(), input: any = { isKeyDown: () => false };
+    camera.setPitchRelaxed(true);
+    camera.updatePitch(0, pitch - camera.getTargetPitch());
+    // It is still on its way there.
+    camera.pitch = pitch - 5;
+    setClient({ camera, renderer: { osrsClient: {} }, playerEcs: { getIndexForServerId: () => undefined }, controlledPlayerServerId: 1 });
+    (view as any).before = { pitch: camera.pitch, target: camera.getTargetPitch(), relaxed: true };
+    camera.snapToPitch(400);
+    view.handleCameraKeys({ camera, input, deltaTime: 0.02 } as any);
+    assert.deepEqual([camera.pitch, camera.getTargetPitch(), camera.isPitchRelaxed], [pitch - 5, pitch, true]);
+    setClient(undefined);
 }
 
 // Another world has none of this, also when the hooks are still there.

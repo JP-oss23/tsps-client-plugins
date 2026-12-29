@@ -77,7 +77,7 @@ export class CommandView {
     private told = { x: 0, y: 0, level: 0, when: 0 };
     private strip: Area | undefined;
     private cell = { w: CELL, h: CELL_HIGH };
-    private before: { pitch: number; relaxed: boolean } | undefined;
+    private before: { pitch: number; target: number; relaxed: boolean } | undefined;
 
     /** Where the camera looks now, and the ground there as it has it. Nothing: at the player, as always. */
     private looks: Spot | undefined;
@@ -244,8 +244,12 @@ export class CommandView {
     private leave() {
         const camera = client()?.camera;
         if (this.before && camera) {
-            camera.setPitchRelaxed(this.before.relaxed);
-            camera.snapToPitch(this.before.pitch);
+            const { pitch, target, relaxed } = this.before;
+            camera.setPitchRelaxed(relaxed);
+            camera.snapToPitch(pitch);
+            // That stops at the limits of the game itself; this one has those of a relaxed camera, below and above.
+            camera.updatePitch(camera.pitch, target - camera.getTargetPitch());
+            camera.pitch = pitch;
         }
         this.before = this.looks = this.at = this.minimap = undefined;
         this.settled.ground = NaN;
@@ -265,7 +269,7 @@ export class CommandView {
         const index = game.playerEcs.getIndexForServerId(game.controlledPlayerServerId);
         if (index === undefined) return false;
         if (!this.before) {
-            this.before = { pitch: camera.pitch, relaxed: camera.isPitchRelaxed };
+            this.before = { pitch: camera.pitch, target: camera.getTargetPitch(), relaxed: camera.isPitchRelaxed };
             this.goTo(undefined);
             this.told = { x: 0, y: 0, level: 0, when: 0 };
         }

@@ -2,7 +2,7 @@
 // the roofs under it, so it never flies through a hill or a house. Heights here are in tiles, up from the sea.
 
 import { mat4 } from "gl-matrix";
-import { npcsOn, pointOf, type ActorTransform, type Place, type RaisedDeck } from "../../../content/Hooks";
+import { pointOf, type ActorTransform, type Place, type RaisedDeck } from "../../../content/Hooks";
 import { configOf, decksOf, groundAt, onDeck, roofAt } from "./game";
 import type { Mount, MountsMessage } from "./messages";
 import { forgetBacks, movedBack, seatedOn, spotNow, type Moved } from "./Saddle";
@@ -44,6 +44,8 @@ export function forgetMounts(): void {
     known = nothing();
     for (const map of [flights, leaving, settled, tumbles, backs]) map.clear();
     forgetBacks();
+    aboard.clear();
+    standing = [];
 }
 const mountOfType = (npcId: number, ...forms: Form[]): Mount | undefined => {
     const found = known.forms.get(npcId & 0xffff);
@@ -73,6 +75,8 @@ const leaving = new Map<number, { x: number; z: number }>();
 
 /** Who climbed off stands on the ground now and looks at the mount, as at the end of the climb: they don't have to turn to it any more. */
 function stepOff(host: any): void {
+    // Without a mount in the air and nobody who just got off, there is nobody to look for.
+    if (!flights.size && !leaving.size) return;
     const players = host.osrsClient.playerEcs;
     for (const serverId of players.getAllServerIds()) {
         const player = players.getIndexForServerId(serverId);
@@ -123,10 +127,27 @@ export function tumbleOf(host: any, player: number): { aside: number; up: number
     return { aside, up: ground + row.from * (1 - down * down), left: 1 - part };
 }
 
+/** The mounts on each deck and those that stand ashore or fight, found once for each picture: a world can have hundreds of NPCs. */
+const aboard = new Map<number, number[]>();
+let standing: number[] = [];
+function findMounts(client: any, decks: Set<number>): void {
+    aboard.clear();
+    standing = [];
+    if (!decks.size) return;
+    const npcs = client.npcEcs;
+    npcs.forEachActive((npc: number) => {
+        const deck = npcs.getWorldViewId(npc);
+        if (decks.has(deck)) aboard.set(deck, [...aboard.get(deck) ?? [], npc]);
+        if (isStanding(npcs.getNpcTypeId(npc))) standing.push(npc);
+    });
+}
+
 /** The NPC under a rider, and its row. */
 function mountOf(client: any, player: number) {
     const deck = client.playerEcs.getWorldViewId(player);
-    for (const npc of deck >= 0 ? npcsOn(client, deck) : []) {
+    for (const npc of aboard.get(deck) ?? []) {
+        // It can be gone since this picture began.
+        if (client.npcEcs.getWorldViewId(npc) !== deck) continue;
         const type = client.npcEcs.getNpcTypeId(npc), mount = mountOfType(type, "flies", "lands", "falls");
         if (mount) return { npc, mount };
     }
@@ -206,18 +227,15 @@ export function drop(at: number, speed: number, ground: number, seconds: number)
 }
 
 /** Whether what flies on this deck has a form of this kind. */
-const has = (host: any, entityIndex: number, form: (npcId: number) => boolean): boolean => npcsOn(host.osrsClient, entityIndex).some((npc) => form(host.osrsClient.npcEcs.getNpcTypeId(npc)));
+const has = (host: any, entityIndex: number, form: (npcId: number) => boolean): boolean => (aboard.get(entityIndex) ?? []).some((npc) => form(host.osrsClient.npcEcs.getNpcTypeId(npc)));
 
 /** Whether the mount is still there on the ground: the one that takes its place waits under it, out of sight. */
 function standsAt(host: any, x: number, z: number): boolean {
     const npcs = host.osrsClient.npcEcs;
-    let stands = false;
-    npcs.forEachActive((index: number) => {
+    return standing.some((index) => {
         const map = npcs.getMapId(index);
-        const away = Math.hypot(((map >> 8) << 6) + npcs.getX(index) / 128 - x, ((map & 255) << 6) + npcs.getY(index) / 128 - z);
-        if (away < 4 && isStanding(npcs.getNpcTypeId(index))) stands = true;
+        return Math.hypot(((map >> 8) << 6) + npcs.getX(index) / 128 - x, ((map & 255) << 6) + npcs.getY(index) / 128 - z) < 4;
     });
-    return stands;
 }
 const UNDER_GROUND = 40;
 
@@ -228,7 +246,9 @@ export function updateFlights(host: any): void {
     last = now;
     stepOff(host);
     for (const entity of flights.keys()) if (!isMount(configOf(host, entity))) flights.delete(entity);
-    for (const { entity, x, z, deckX, deckY } of decksOf(host, isMount)) {
+    const decks = [...decksOf(host, isMount)];
+    findMounts(host.osrsClient, new Set(decks.map(({ entity }) => entity)));
+    for (const { entity, x, z, deckX, deckY } of decks) {
         const ground = groundAt(host, x, z);
         let wanted = ground;
         const falls = has(host, entity, isFalling), low = falls || has(host, entity, isLanding);
