@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { ClientPluginManager } from "../game/plugins/ClientPluginManager";
 import { CLIENT_TOKEN, PluginInjector } from "@runelite/client/plugins/PluginInjector";
 import { ConfigManager } from "@runelite/client/config/ConfigManager";
+import { PouchLevels } from "../game/plugins/summoning/PouchLevels";
 import { SummoningPlugin } from "../game/plugins/summoning/SummoningPlugin";
 import { isRaised, raisedDeck } from "../content/Hooks";
 import { Camera } from "../game/Camera";
@@ -141,3 +142,17 @@ for (const pitch of [650, -100, 200]) {
 }
 
 console.log("summoning flight: ok");
+
+// Only pouches declared by this world get labels. Hidden items and stale worlds leave no marks.
+{
+    const widget = { uid: 1, itemId: 12, _absX: 1, _absY: 2, _absWidth: 36, _absHeight: 32 };
+    const manager = { interfaceParents: new Map([[1, { group: 149 }]]), getWidgetsForGroup: () => [widget], isEffectivelyHidden: () => false };
+    const levels = new PouchLevels({ widgetManager: manager } as any);
+    levels.setPouches([[11, 12]]);
+    assert.match(levels.signature(), /"level":2/);
+    manager.isEffectivelyHidden = () => true;
+    assert.equal(levels.signature(), "");
+    manager.isEffectivelyHidden = () => false;
+    levels.setPouches([]);
+    assert.equal(levels.signature(), "");
+}

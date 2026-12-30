@@ -8,13 +8,7 @@ Shows and steers what the Summoning plugins of a TSPS world do that has to run i
 
 ## For a world
 
-Install `summoning-native` and `summoning-mounts` or `summoning-companies` from the Community tab, and let the world require this plugin. In `server/data/definitions/world.json`:
-
-```json
-"clientProfile": { "required": ["summoning"] }
-```
-
-Or pick it in the world's settings, under **Client → Required plugins**. Players then get it when they join, and it stops when they go to a world that doesn't ask for it.
+Install `summoning-native` and either Mounts or Companies from the Community tab. Both extensions declare `requiredClientPlugins` in their manifests. Players receive this plugin automatically when joining the world. Companies also supplies the pouch IDs in level order for the item overlay.
 
 The world lets nobody fly or look into the orb before this plugin says that it is ready. When it can't be downloaded, players get a message that says so, and the rest of Summoning works. When it stops during a flight, the world puts the player on the ground.
 

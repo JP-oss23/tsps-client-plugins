@@ -34,6 +34,7 @@ export type MountsMessage = {
 /** The interface with the orders of NPCs that take them. */
 export type CommandsMessage = {
     type: "commands";
+    pouches?: number[][];
     /** The interface: button `buttons` + i gives order i, and the pictures of those that are aimed begin at `icons`: [plain, while it waits for its target]. */
     group: number;
     buttons: number;

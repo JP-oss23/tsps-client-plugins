@@ -4,6 +4,7 @@ import { Plugin, type PluginDescriptor } from "@runelite/client/plugins/Plugin";
 import { CLIENT_TOKEN, inject } from "@runelite/client/plugins/PluginInjector";
 import type { ActorRef, CameraFollow, SceneHost } from "../../../content/Hooks";
 import type { OsrsClient } from "../../OsrsClient";
+import { PouchLevels } from "./PouchLevels";
 import { CommandView } from "./CommandView";
 import { allFlights, flightOf, forgetMounts, isClimb, isFlying, isMount, isRiding, isTumble, rider, setMounts, updateFlights } from "./Flight";
 import { followFlight, resetFlightCamera } from "./flightCamera";
@@ -31,6 +32,8 @@ export class SummoningPlugin extends Plugin {
     private readonly client = inject<OsrsClient>(CLIENT_TOKEN);
     private readonly view = new CommandView();
 
+    private readonly levels = new PouchLevels(this.client);
+    widgetOverlays() { return [this.levels]; }
     readonly widgetOverlay = this.view.widgetOverlay;
     readonly screenButton = this.view.button;
     readonly widgetHint = this.view.hint;
@@ -61,6 +64,7 @@ export class SummoningPlugin extends Plugin {
 
     /** Nothing of this world or this player is left. */
     private forget(): void {
+        this.levels.setPouches([]);
         this.view.reset();
         forgetMounts();
         resetFlightCamera();
@@ -76,7 +80,10 @@ export class SummoningPlugin extends Plugin {
         if (channel !== CHANNEL) return;
         const message = data as unknown as FromWorld;
         if (message.type === "mounts") setMounts(message);
-        else if (message.type === "commands") this.view.setCommands(message);
+        else if (message.type === "commands") {
+            this.levels.setPouches(message.pouches ?? []);
+            this.view.setCommands(message);
+        }
         else if (message.type === "state") this.view.setState(message);
     }
 
