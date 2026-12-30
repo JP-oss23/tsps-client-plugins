@@ -1,15 +1,22 @@
+import { BANKMAIN, BANKSIDE, BANK_DEPOSITBOX, INVENTORY, SHARED_BANK, SHARED_BANK_SIDE, SHOPMAIN, SHOPSIDE, TRADEMAIN, TRADESIDE, GE_OFFERS_SIDE, GE_PRICECHECKER_SIDE, GRAVESTONE_RETRIEVAL } from "@runelite/api/gameval/InterfaceID";
 import { Color } from "@runelite/awt/Color";
 import { GLGraphics2D } from "@runelite/client/ui/overlay/GLGraphics2D";
 import type { WidgetNode } from "../../../widgets/WidgetNode";
 import type { OsrsClient } from "../../OsrsClient";
 import type { WidgetOverlay, WidgetOverlayDrawContext } from "./game";
 
+const ITEM_GROUPS = new Set([INVENTORY, BANKMAIN, BANKSIDE, BANK_DEPOSITBOX, SHARED_BANK, SHARED_BANK_SIDE,
+    SHOPMAIN, SHOPSIDE, TRADEMAIN, TRADESIDE, GE_OFFERS_SIDE, GE_PRICECHECKER_SIDE, GRAVESTONE_RETRIEVAL]);
+type Slot = { x: number; y: number; w: number; h: number; level: number };
+
 /** Pouch tiers are supplied by Companies and apply only to this world's item IDs. */
 export class PouchLevels implements WidgetOverlay {
     private readonly levels = new Map<number, number>();
+    private slots: Slot[] = [];
     constructor(private readonly client: OsrsClient) {}
 
     setPouches(rows: number[][]): void {
+        this.slots = [];
         this.levels.clear();
         if (!Array.isArray(rows)) return;
         for (const row of rows) if (Array.isArray(row)) {
@@ -18,7 +25,7 @@ export class PouchLevels implements WidgetOverlay {
     }
 
     private visible() {
-        const slots: { x: number; y: number; w: number; h: number; level: number }[] = [];
+        const slots: Slot[] = [];
         const manager = this.client.widgetManager;
         if (!manager || !this.levels.size) return slots;
         const visit = (widget: WidgetNode) => {
@@ -31,18 +38,19 @@ export class PouchLevels implements WidgetOverlay {
             if (widget.children) for (const child of manager.getDynamicChildrenByParent(widget)) visit(child);
         };
         for (const { group } of manager.interfaceParents.values()) {
-            for (const widget of manager.getWidgetsForGroup(group)) visit(widget);
+            if (ITEM_GROUPS.has(group)) for (const widget of manager.getWidgetsForGroup(group)) visit(widget);
         }
         return slots;
     }
 
     signature(): string {
-        const slots = this.visible();
-        return slots.length ? JSON.stringify(slots) : "";
+        this.slots = this.visible();
+        return this.slots.length ? JSON.stringify(this.slots) : "";
     }
 
     draw(context: WidgetOverlayDrawContext) {
-        const slots = this.visible();
+        const slots = this.slots;
+        if (!slots.length) return slots;
         const graphics = new GLGraphics2D(context);
         for (const slot of slots) {
             const text = String(slot.level);

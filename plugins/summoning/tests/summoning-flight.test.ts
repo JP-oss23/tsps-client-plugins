@@ -146,12 +146,17 @@ console.log("summoning flight: ok");
 // Only pouches declared by this world get labels. Hidden items and stale worlds leave no marks.
 {
     const widget = { uid: 1, itemId: 12, _absX: 1, _absY: 2, _absWidth: 36, _absHeight: 32 };
-    const manager = { interfaceParents: new Map([[1, { group: 149 }]]), getWidgetsForGroup: () => [widget], isEffectivelyHidden: () => false };
+    let scans = 0;
+    const manager = { interfaceParents: new Map([[1, { group: 149 }], [2, { group: 161 }]]),
+        getWidgetsForGroup: (group: number) => { assert.equal(group, 149); scans++; return [widget]; }, isEffectivelyHidden: () => false };
     const levels = new PouchLevels({ widgetManager: manager } as any);
     levels.setPouches([[11, 12]]);
     assert.match(levels.signature(), /"level":2/);
+    assert.equal(scans, 1);
     manager.isEffectivelyHidden = () => true;
     assert.equal(levels.signature(), "");
+    assert.deepEqual(levels.draw({} as any), []);
+    assert.equal(scans, 2);
     manager.isEffectivelyHidden = () => false;
     levels.setPouches([]);
     assert.equal(levels.signature(), "");
